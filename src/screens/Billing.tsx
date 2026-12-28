@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, AppError } from '../lib/backend'
-import { kind, paise, parseDiscount, rs, subtotal } from '../lib/bill'
+import { billMaths, kind, paise, rs, subtotal } from '../lib/bill'
 import { useApp, useOnce, useWedge, type Found } from '../lib/ctx'
 import type { Pay } from '../lib/types'
 import { Scanner } from '../parts/Scanner'
@@ -17,12 +17,14 @@ export function Billing() {
   const { stock, find, say, reload, openBill } = useApp(), once = useOnce(say)
   const [wait, setWait] = useState(pending), stuck = !!wait && !once.busy
   const [cart, setCart] = useState(() => wait ? wait.p_items.map((i): [number, number] => [i.variant_id, i.qty]) : saved()), [q, setQ] = useState(''), [cam, setCam] = useState(false), [clear, setClear] = useState(false)
-  const [disc, setDisc] = useState(wait?.p_discount ? String(wait.p_discount) : ''), [pay, setPay] = useState<Pay>(wait?.p_pay ?? 'CASH'), [name, setName] = useState(wait?.p_customer ?? ''), [phone, setPhone] = useState(wait?.p_phone ?? '')
+  const [disc, setDisc] = useState(wait?.p_discount ? String(wait.p_discount) : ''), [pct, setPct] = useState(false), [pay, setPay] = useState<Pay>(wait?.p_pay ?? 'CASH'), [name, setName] = useState(wait?.p_customer ?? ''), [phone, setPhone] = useState(wait?.p_phone ?? '')
   const box = useRef<HTMLInputElement>(null), now = useRef(cart); now.current = cart
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(cart)) } catch { /* private mode */ } }, [cart])
   const all: Found[] = stock.flatMap(p => p.variants.map(v => ({ p, v })))
   const lines = cart.flatMap(([id, n]) => { const f = all.find(x => x.v.id === id); return f ? [{ ...f, n }] : [] })
-  const sub = subtotal(lines.map(l => ({ qty: l.n, price: l.v.price }))), d = parseDiscount(disc, sub), total = (paise(sub) - paise(d ?? 0)) / 100
+  const sub = subtotal(lines.map(l => ({ qty: l.n, price: l.v.price }))), { off: d, total, bad } = billMaths(sub, lines.length ? disc : '', pct)
+  // Ruka hua bill wahi dikhe jo bheja gaya tha, chahe is beech daam badal gaya ho.
+  const show = stuck ? { sub: (paise(wait.p_total) + paise(wait.p_discount)) / 100, off: wait.p_discount, total: wait.p_total } : { sub, off: d, total }
   const over = lines.find(l => l.n > l.v.qty)
 
   const add = (f: Found): string => {
@@ -40,11 +42,11 @@ export function Billing() {
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const hits = words.length ? all.filter(x => { const s = `${x.p.name} ${x.v.size} ${x.v.colour} ${x.v.barcode}`.toLowerCase(); return words.every(w => s.includes(w)) }).slice(0, 12) : []
   const enter = () => { if (!q.trim()) return; if (find(q)) { code(q); setQ('') } else if (hits.length === 1) { add(hits[0]); setQ('') } else if (!hits.length) { code(q.trim()); setQ('') } }
-  const reset = () => { setCart([]); setDisc(''); setName(''); setPhone(''); setPay('CASH') }
+  const reset = () => { setCart([]); setDisc(''); setPct(false); setName(''); setPhone(''); setPay('CASH') }
   const make = async () => {
     if (Date.now() - cut.current < 600) return
     const id = await once.run(async uid => {
-      const b: Pend = wait ?? { p_uid: uid, p_items: lines.map(l => ({ variant_id: l.v.id, qty: l.n })), p_discount: d ?? 0, p_total: total, p_pay: pay, p_customer: name, p_phone: phone }
+      const b: Pend = wait ?? { p_uid: uid, p_items: lines.map(l => ({ variant_id: l.v.id, qty: l.n })), p_discount: d, p_total: total, p_pay: pay, p_customer: name, p_phone: phone }
       const done = () => { setWait(null); try { if (pending()?.p_uid === b.p_uid) localStorage.removeItem(PEND) } catch { /* private mode */ } }
       try { localStorage.setItem(PEND, JSON.stringify(b)) } catch { /* private mode */ }
       setWait(b)
@@ -73,12 +75,16 @@ export function Billing() {
         : <div className="empty"><Icon n="scan" /><p>Kapda scan karte hi yahan jud jayega.</p></div>}
     </fieldset>
     <aside className="pay"><fieldset disabled={stuck || once.busy || !lines.length}>
-      <label className="field"><span>Discount</span><input id="disc" inputMode="text" placeholder="50 ya 10%" value={disc} onChange={e => setDisc(e.target.value)} aria-invalid={d === null} />{d === null && <small className="bad">Rupaye ya % mein sahi discount likhiye.</small>}</label>
+      <div className="disc"><label htmlFor="disc">Discount</label><div>
+        <input id="disc" inputMode="decimal" autoComplete="off" maxLength={10} placeholder="0" value={disc} aria-invalid={!!bad} aria-describedby="disc-now" onChange={e => { const t = e.target.value; if (/%\s*$/.test(t)) { setPct(true); setDisc(t.replace(/\s*%\s*$/, '')) } else setDisc(t) }} />
+        <div className="seg" role="group" aria-label="Discount rupaye mein ya percent mein"><button type="button" aria-label="Rupaye" aria-pressed={!pct} onClick={() => setPct(false)}>₹</button><button type="button" aria-label="Percent" aria-pressed={pct} onClick={() => setPct(true)}>%</button></div></div>
+        <p id="disc-now" role="status">{bad ? <b className="bad">{bad}</b> : show.off > 0 && <span>{rs(show.sub)} − {rs(show.off)} = <b>{rs(show.total)}</b></span>}</p></div>
       <PayPick v={pay} set={setPay} />
       <div className="two"><label className="field"><span>Grahak ka naam</span><input id="cust" value={name} maxLength={60} onChange={e => setName(e.target.value)} /></label><label className="field"><span>WhatsApp number</span><input id="cphone" type="tel" value={phone} maxLength={16} onChange={e => setPhone(e.target.value)} /></label></div>
       <button className="link" onClick={() => setClear(true)}>Poora bill hatayein</button></fieldset>
-      <div className="total"><div><small>{(stuck ? wait.p_items.map(i => i.qty) : lines.map(l => l.n)).reduce((s, n) => s + n, 0)} piece{d ? `, ${rs(d)} discount` : ''}</small><output>{rs(stuck ? wait.p_total : total)}</output></div>
-        <button className="main" disabled={once.busy || (!stuck && (!lines.length || d === null || !!over))} onClick={make}>{once.busy ? 'Ban raha hai…' : stuck ? 'Dobara koshish karein' : 'Bill banayein'}</button></div>
+      <div className="total"><div>{(show.off > 0 || bad) && <dl><dt>Kul daam</dt><dd>{rs(show.sub)}</dd><dt>Discount</dt><dd>{bad ? 'galat' : `-${rs(show.off)}`}</dd></dl>}
+        <small>Grahak dega <span>({(stuck ? wait.p_items.map(i => i.qty) : lines.map(l => l.n)).reduce((s, n) => s + n, 0)} piece)</span></small><output>{bad ? '-' : rs(show.total)}</output></div>
+        <button className="main" disabled={once.busy || (!stuck && (!lines.length || !!bad || !!over))} onClick={make}>{once.busy ? 'Ban raha hai…' : stuck ? 'Dobara koshish karein' : 'Bill banayein'}</button></div>
     </aside>
     {cam && <Scanner keep onCode={code} onClose={() => setCam(false)} />}
     {clear && <Modal title="Poora bill hatayein?" onClose={() => setClear(false)}><p>{lines.length} item is bill se hat jayenge. Stock par koi asar nahi hoga.</p><div className="row"><button onClick={() => setClear(false)}>Rehne dein</button><button className="main" onClick={() => { reset(); setClear(false) }}>Hatayein</button></div></Modal>}

@@ -59,6 +59,7 @@ Free project hafte bhar bahut kam use ho to ruk sakta hai. Code ko private GitHu
   - **Naya barcode:** saare piece scan kijiye, phir "Naam aur daam bharein". Ye ek hi baar bharna hai, agli baar wahi barcode seedha judega.
   - **Net chala jaye:** scan karte rahiye. Scan phone mein safe rehte hain aur net aate hi khud jud jate hain. Tab tak us phone ke browser ka data mat mitaiye.
   - **Camera se:** ek jaise do kapdon ke beech 2 second ka gap rakhiye.
+- **Discount:** bill banate waqt Discount ke dabbe mein number likhiye, ₹ ya % chuniye. Naya daam turant dikhta hai. % wala discount kapda jodne ya hatane par khud naya nikalta hai.
 - **Bina barcode wala maal:** Stock > "Bina barcode wala item". App barcode bana dega, sticker print kar lijiye.
 - **Galat bill:** Purane bill > bill kholiye > Wapsi. Bill delete nahi hota, taaki hisaab na bigde.
 - **Staff:** staff khud account banaye, malik Settings mein "Chalu karein" dabaye. Kaam chhode to "Band karein".

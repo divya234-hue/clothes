@@ -8,10 +8,16 @@ export const subtotal = (l: Line[]) => l.reduce((s, x) => s + paise(x.price) * x
 export function parseDiscount(text: string, sub: number): number | null {
   const t = text.trim()
   if (!t) return 0
-  const m = /^(\d+(?:\.\d{1,2})?)\s*(%?)$/.exec(t)
+  const m = /^(\d+(?:\.\d{0,2})?)\s*(%?)$/.exec(t)
   if (!m) return null
-  const d = m[2] ? Math.round((sub * Number(m[1])) / 100) : Number(m[1])
+  // % poore rupaye mein round hota hai; 100% par round hokar kul daam se upar na jaye.
+  const n = Number(m[1]), d = !m[2] ? n : n <= 100 ? Math.min(Math.round((paise(sub) * n) / 10000), sub) : Infinity
   return d <= sub ? d : null
+}
+/** Discount ke dabbe se grahak ka daam. pct: % wala button chuna hai. bad: laal likhai, tab bill nahi banta. */
+export function billMaths(sub: number, text: string, pct: boolean): { off: number; total: number; bad: string } {
+  const t = text.trim(), off = parseDiscount(pct && t && !t.endsWith('%') ? t + '%' : t, sub)
+  return { off: off ?? 0, total: (paise(sub) - paise(off ?? 0)) / 100, bad: off !== null ? '' : /^\d+(\.\d{0,2})?\s*%?$/.test(t) ? 'Discount daam se zyada hai' : 'Discount sirf number mein likhiye' }
 }
 
 export type RetLine = { item_id: number; price: number; qty: number; to?: { variant_id: number; price: number } | null }

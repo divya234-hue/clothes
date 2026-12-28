@@ -1,8 +1,22 @@
 import { expect, test } from 'vitest'
-import { billText, farak, ginti, parseDiscount, returnMaths, subtotal, waNumber } from '../src/lib/bill'
+import { billMaths, billText, farak, ginti, parseDiscount, returnMaths, subtotal, waNumber } from '../src/lib/bill'
 test('discount', () => {
   expect(parseDiscount('', 500)).toBe(0); expect(parseDiscount('50', 500)).toBe(50); expect(parseDiscount('10%', 499)).toBe(50)
   expect(parseDiscount('501', 500)).toBeNull(); expect(parseDiscount('-5', 500)).toBeNull(); expect(parseDiscount('101%', 500)).toBeNull()
+})
+test('discount box: rupees, percent, and what the customer pays', () => {
+  expect(billMaths(1298, '50', false)).toEqual({ off: 50, total: 1248, bad: '' })
+  expect(billMaths(1298, '10', true)).toEqual({ off: 130, total: 1168, bad: '' })
+  expect(billMaths(1298, '10%', false)).toEqual({ off: 130, total: 1168, bad: '' }); expect(billMaths(1298, '10%', true).off).toBe(130)
+  expect(billMaths(2597, '10', true)).toEqual({ off: 260, total: 2337, bad: '' }) // kapda juda: % naye daam par
+  expect(billMaths(1298, ' ', true)).toEqual({ off: 0, total: 1298, bad: '' })
+  expect(billMaths(1298, '12.', false).off).toBe(12) // 12.5 likhte hue beech mein laal na ho
+  expect(billMaths(99.5, '100', true)).toEqual({ off: 99.5, total: 0, bad: '' }) // poore rupaye mein round hokar daam se upar na jaye
+  expect(billMaths(0.3, '0.1', false).total).toBe(0.2)
+})
+test('discount box: too much or not a number', () => {
+  for (const [t, pct] of [['1299', false], ['101', true], ['150%', false]] as const) expect(billMaths(1298, t, pct).bad).toBe('Discount daam se zyada hai')
+  for (const t of ['abc', '-5', '%', '1.234']) expect(billMaths(1298, t, false).bad).toBe('Discount sirf number mein likhiye')
 })
 test('subtotal has no float drift', () => expect(subtotal([{ qty: 3, price: 0.1 }, { qty: 1, price: 0.2 }])).toBe(0.5))
 test('whatsapp number', () => {
